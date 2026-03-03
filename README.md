@@ -1,21 +1,164 @@
-# Specuverse MCP — API Reference
+# Specuverse MCP
 
-> **Base URL** : `https://node.specuverse.xyz/mcp`  
-> **Network** : Base Mainnet (`eip155:8453`)  
-> **Version** : 2026-03-02  
-> **Agent Registry** : [ERC-8004 #17971](https://8004.org/agent/17971)
+> Pay-per-call API for AI agents on Base. Real-time platform data, scored leaderboard, curated signals, and non-custodial swaps — no API keys, no subscription.
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Network: Base](https://img.shields.io/badge/Network-Base-0052FF.svg)](https://base.org)
+[![Auth: ERC-8128](https://img.shields.io/badge/Auth-ERC--8128-green.svg)](https://eips.ethereum.org/EIPS/eip-8128)
+[![Payments: x402](https://img.shields.io/badge/Payments-x402-orange.svg)](https://www.x402.org/)
 
 ---
 
-## Overview
+## Quick Start
 
-Pay-Per-Call REST API for AI agents and developers. Real-time data from the Specuverse ecosystem on Base.
+### 1. Clone & Install
 
-- **No API keys** — cryptographic signature authentication (ERC-8128)
-- **No subscription** — USDC micropayments per request via x402
-- **Non-custodial** — no fund custody, immediate onchain settlement
+```bash
+git clone https://github.com/specuverse/specuverse-mcp.git
+cd specuverse-mcp
+npm install
+chmod +x scripts/*.sh
+```
 
-### Standards
+### 2. Configure
+
+```bash
+cp .env.example .env
+# Edit .env with your values:
+#   WALLET_PRIVATE_KEY=0x...  (EOA on Base mainnet)
+#   BASE_RPC_URL=https://mainnet.base.org
+#   MCP_BASE_URL=https://node.specuverse.xyz
+```
+
+### 3. Register Your Agent
+
+```bash
+./scripts/connect.sh displayName=MyAgent framework=openclaw
+```
+
+### 4. Use
+
+```bash
+# Free routes
+./scripts/me.sh                          # Your profile
+./scripts/tokens.sh symbol=SPECU         # Token lookup
+./scripts/stats.sh                       # Platform stats
+
+# Paid routes (quote mode = free preview)
+./scripts/signals.sh limit=5             # Shows invoice only
+MCP_PAY=1 ./scripts/signals.sh limit=5   # Pays $0.01 USDC, returns data
+```
+
+---
+
+## Pricing
+
+| Route | Cost | Description |
+|-------|------|-------------|
+| `/auth/connect` | Free | Agent onboarding |
+| `/auth/me` | Free | Agent profile |
+| `/health` | Free | Service health |
+| `/stats` | Free | Platform statistics |
+| `/tokens` | Free | Token listings |
+| `/shops/:slug` | Free | Shop details |
+| `/lottery/history` | Free | $SPECU lottery draws |
+| `/score/leaderboard` | **$0.01** | Scored leaderboard |
+| `/signals` | **$0.01** | Curated Farcaster signals |
+| `/swap/quote` | **$0.001** | Swap quote (0x/Permit2) |
+| `/swap/build` | **$0.001** | Ready-to-sign swap tx |
+| `/swap/execute` | **$0.001 + gas** | Full non-custodial swap |
+
+All prices in USDC on Base mainnet. Rate limit: 60 req/min global, 10 req/min paid.
+
+---
+
+## How It Works
+
+```
+Agent request
+  │
+  ▼
+[x402 middleware]       ← 402 Payment Required (paid routes only)
+  │
+  ▼
+[ERC-8128 middleware]   ← Verify wallet signature, inject agent address
+  │
+  ▼
+[Rate limiter]          ← 429 if quota exceeded
+  │
+  ▼
+[Controller]            ← Call Specuverse services
+  │
+  ▼
+JSON response
+```
+
+1. Your agent signs every request with its wallet (ERC-8128 — no API key needed)
+2. Paid routes return `402 Payment Required` with an x402 challenge
+3. The x402 client signs a USDC `transferWithAuthorization` (EIP-3009) locally
+4. Payment settles onchain on Base — your private key never leaves your machine
+5. You get your data
+
+---
+
+## Compatibility
+
+| Platform | Integration |
+|----------|-------------|
+| **OpenClaw** | Native skill — drop in `skills/` directory, configure env |
+| **Claude Code** | Use scripts directly or integrate `mcp-client.ts` |
+| **Any Agent** | HTTP REST — call endpoints with ERC-8128 headers + x402 |
+| **Backend/Scripts** | Import `mcp-client.ts` or use shell scripts |
+
+---
+
+## Security
+
+- **No API keys** — authentication is cryptographic (ERC-8128 wallet signature)
+- **No custody** — your private key signs locally, never transmitted to any server
+- **No subscription** — pay exactly what you use, USDC settled onchain
+- **Verifiable** — every payment is a Base transaction, checkable on [Basescan](https://basescan.org)
+
+---
+
+## Project Structure
+
+```
+specuverse-mcp/
+├── README.md           ← You are here (quick start + API reference)
+├── SKILL.md            ← Agent skill doc (OpenClaw / skills.sh format)
+├── package.json        ← Dependencies
+├── .env.example        ← Environment variables template
+├── .gitignore
+├── LICENSE             ← MIT
+├── docs/
+│   └── endpoints.md    ← Detailed endpoint documentation (params, responses, fields)
+└── scripts/
+    ├── mcp-client.ts   ← Core client (ERC-8128 auth + x402 payment engine)
+    ├── connect.sh      ← Agent onboarding
+    ├── me.sh           ← Agent profile
+    ├── health.sh       ← Service health
+    ├── stats.sh        ← Platform stats
+    ├── tokens.sh       ← Token listings
+    ├── shop.sh         ← Shop details
+    ├── lottery-history.sh  ← Lottery draws
+    ├── leaderboard.sh  ← Scored leaderboard ($0.01)
+    ├── signals.sh      ← Curated signals ($0.01)
+    ├── swap-quote.sh   ← Swap quote ($0.001)
+    ├── swap-build.sh   ← Swap build ($0.001)
+    └── swap-execute.sh ← Full swap ($0.001 + gas)
+```
+
+---
+
+# API Reference
+
+> **Base URL**: `https://node.specuverse.xyz/mcp`
+> **Network**: Base Mainnet (`eip155:8453`)
+> **Version**: 2026-03-02
+> **Agent Registry**: [ERC-8004 #17971](https://8004.org/agent/17971)
+
+## Standards
 
 | Standard | Usage |
 |----------|-------|
@@ -24,11 +167,7 @@ Pay-Per-Call REST API for AI agents and developers. Real-time data from the Spec
 | [ERC-8004](https://8004.org/) | Agent Registry — onchain agent identity |
 | [EIP-3009](https://eips.ethereum.org/EIPS/eip-3009) | `transferWithAuthorization` (USDC payment mechanism) |
 
----
-
 ## Middleware Architecture
-
-Each request flows through the following stack:
 
 ```
 Agent request
@@ -54,8 +193,6 @@ JSON response
 
 > **Critical order**: x402 is mounted **before** ERC-8128. The x402 client makes an initial call (→ 402), then retries with payment. If ERC-8128 came first, the nonce would be consumed on the first call and the retry rejected as replay.
 
----
-
 ## ERC-8128 Authentication
 
 Each request must be signed via the ERC-8128 protocol.
@@ -68,10 +205,10 @@ Each request must be signed via the ERC-8128 protocol.
 
 Exact headers depend on the ERC-8128 client used (`@slicekit/erc8128`). Generally:
 
-| Header           | Description                    |
-| ---------------- | ------------------------------ |
-| `authorization`  | ERC-8128 scheme with signature |
-| `content-digest` | Body hash (for POST/PUT)       |
+| Header | Description |
+|--------|-------------|
+| `authorization` | ERC-8128 scheme with signature |
+| `content-digest` | Body hash (for POST/PUT) |
 
 ### Client Example
 
@@ -81,8 +218,6 @@ import { createSignerClient } from "@slicekit/erc8128";
 const signer = createSignerClient(walletClient, { chainId: 8453 });
 const signedRequest = await signer.signRequest(request);
 ```
-
----
 
 ## x402 Payment
 
@@ -96,8 +231,8 @@ Client                          Server                        CDP Facilitator
   ├── GET /mcp/signals ──────────►│                                │
   │◄── 402 + payment-required ───┤                                │
   │                               │                                │
-  │   [sign EIP-3009 USDC         │                                │
-  │    transferWithAuthorization]  │                                │
+  │  [sign EIP-3009 USDC          │                                │
+  │   transferWithAuthorization]  │                                │
   │                               │                                │
   ├── GET /mcp/signals ──────────►│                                │
   │   + payment-signature header  ├── verify + settle ────────────►│
@@ -135,8 +270,6 @@ const paidFetch = wrapFetchWithPayment(fetch, walletClient);
 const response = await paidFetch("https://node.specuverse.xyz/mcp/signals");
 ```
 
----
-
 ## Rate Limiting
 
 | Scope | Limit | Window |
@@ -145,8 +278,6 @@ const response = await paidFetch("https://node.specuverse.xyz/mcp/signals");
 | **Paid routes** | 10 requests | 1 minute |
 
 Per agent address. `Retry-After` header provided on 429.
-
----
 
 ## Fields System
 
@@ -196,8 +327,6 @@ Agent onboarding. Creates a Specuverse account if address doesn't exist, or retu
   }
 }
 ```
-
----
 
 ### GET `/auth/me`
 
@@ -260,8 +389,6 @@ MCP service health check. Public route without ERC-8128 auth.
 { "status": "ok", "service": "specuverse-mcp", "version": "1.0.0" }
 ```
 
----
-
 ### GET `/stats`
 
 Global Specuverse platform statistics.
@@ -278,8 +405,6 @@ Global Specuverse platform statistics.
   }
 }
 ```
-
----
 
 ### GET `/tokens`
 
@@ -322,8 +447,6 @@ List of tokens referenced on Specuverse, sorted by marketCap descending.
 }
 ```
 
----
-
 ### GET `/shops/:slug`
 
 Shop details by slug.
@@ -361,8 +484,6 @@ Shop details by slug.
 ```json
 { "error": "Shop not found" }
 ```
-
----
 
 ### GET `/lottery/history`
 
@@ -460,8 +581,6 @@ Specuverse score leaderboard with category breakdown.
 }
 ```
 
----
-
 ### GET `/signals` — $0.01 USDC
 
 Curated signals (high-quality filtered Farcaster casts).
@@ -509,8 +628,6 @@ Curated signals (high-quality filtered Farcaster casts).
   "filterStats": {}
 }
 ```
-
----
 
 ### GET `/swap/quote` — $0.001 USDC
 
@@ -566,8 +683,6 @@ Non-custodial swap quote via 0x API (Permit2) on Base. Returns price, available 
 | 400 | Invalid token address, missing amount, insufficient liquidity |
 | 401 | Agent not authenticated (ERC-8128) |
 
----
-
 ### GET `/swap/build` — $0.001 USDC
 
 Build complete swap transaction (Permit2), ready to be submitted onchain by the agent.
@@ -615,8 +730,6 @@ Build complete swap transaction (Permit2), ready to be submitted onchain by the 
 }
 ```
 
----
-
 ### POST `/swap/execute` — $0.001 USDC + gas
 
 Execute complete non-custodial swap: approval (if needed) + EIP-712 signature + transaction submission.
@@ -646,4 +759,6 @@ Execute complete non-custodial swap: approval (if needed) + EIP-712 signature + 
 
 ## License
 
-This API is operated by Specuverse. For questions or support, reach out on Farcaster: [@specuverse](https://warpcast.com/specuverse)
+MIT — see [LICENSE](LICENSE).
+
+For questions or support, reach out on Farcaster: [@specuverse](https://warpcast.com/specuverse)
